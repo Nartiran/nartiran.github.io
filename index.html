@@ -1074,7 +1074,7 @@
     <script>
         (function() {
             'use strict';
-
+    
             // ----- DOM refs -----
             const tabs = document.querySelectorAll('.tab-btn');
             const contents = {
@@ -1083,33 +1083,26 @@
                 location: document.getElementById('location'),
             };
             const newsContainer = document.getElementById('news-container');
-
-            // ----- Tab switching -----
+    
+            // ----- Tab switching (без изменений) -----
             function switchTab(tabId) {
-                // update buttons
                 tabs.forEach(btn => {
                     const isActive = btn.dataset.tab === tabId;
                     btn.classList.toggle('active', isActive);
                     btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
                 });
-
-                // update panels
                 Object.keys(contents).forEach(key => {
                     contents[key].classList.toggle('active', key === tabId);
                 });
-
-                // scroll to top of content
                 const wrapper = document.querySelector('.tab-content-wrapper');
                 if (wrapper) wrapper.scrollTop = 0;
             }
-
+    
             tabs.forEach(btn => {
                 btn.addEventListener('click', function(e) {
                     const tabId = this.dataset.tab;
                     if (tabId) switchTab(tabId);
                 });
-
-                // touch feedback
                 btn.addEventListener('touchstart', function() {
                     this.style.transform = 'scale(0.97)';
                 }, { passive: true });
@@ -1117,133 +1110,88 @@
                     this.style.transform = '';
                 }, { passive: true });
             });
-
-            // ----- News: mock server fetch -----
-            const MOCK_NEWS = [{
-                id: 1,
-                title: 'Нартиран присоединился к программе Erasmus+',
-                date: '28 июля 2026',
-                source: 'Еврокомиссия'
-            }, {
-                id: 2,
-                title: 'В столице Нартирана открылся новый культурный центр',
-                date: '22 июля 2026',
-                source: 'Культура.Нартиран'
-            }, {
-                id: 3,
-                title: 'Нартиран признан самым гостеприимным государством ЕС',
-                date: '15 июля 2026',
-                source: 'Tourism Index'
-            }, {
-                id: 4,
-                title: 'Российские продукты появились в крупнейших сетях Нартирана',
-                date: '8 июля 2026',
-                source: 'Торговый вестник'
-            }, {
-                id: 5,
-                title: 'Нартиран внедряет инновационные технологии в образование',
-                date: '1 июля 2026',
-                source: 'Образование.Нартиран'
-            }];
-
-            // Simulate server delay (300–600ms)
-            function fetchNewsFromServer() {
-                return new Promise((resolve, reject) => {
-                    const delay = 300 + Math.random() * 300;
-                    setTimeout(() => {
-                        // 90% success, 10% error to demonstrate error handling
-                        if (Math.random() < 0.9) {
-                            resolve(MOCK_NEWS);
-                        } else {
-                            reject(new Error('Ошибка соединения с сервером'));
-                        }
-                    }, delay);
-                });
-            }
-
-            function renderNews(newsArray) {
-                if (!newsArray || newsArray.length === 0) {
-                    newsContainer.innerHTML = `
-                            <div style="padding:16px;text-align:center;color:var(--text-muted);font-size:0.85rem;">
-                                📭 Новостей пока нет
-                            </div>
-                        `;
-                    return;
-                }
-
-                let html = '<div class="news-list">';
-                newsArray.forEach(item => {
-                    html += `
-                            <div class="news-item">
-                                <div class="news-title">${escapeHtml(item.title)}</div>
-                                <div class="news-meta">
-                                    <span class="news-date">📅 ${escapeHtml(item.date)}</span>
-                                    <span class="news-source">📌 ${escapeHtml(item.source)}</span>
-                                </div>
-                            </div>
-                        `;
-                });
-                html += '</div>';
-                newsContainer.innerHTML = html;
-            }
-
-            function renderError(message) {
-                newsContainer.innerHTML = `
-                        <div class="news-error">
-                            ⚠️ ${escapeHtml(message)}
-                            <br>
-                            <button class="news-retry-btn" id="news-retry">🔄 Попробовать снова</button>
-                        </div>
-                    `;
-                const retryBtn = document.getElementById('news-retry');
-                if (retryBtn) {
-                    retryBtn.addEventListener('click', loadNews);
-                }
-            }
-
-            function renderLoading() {
-                newsContainer.innerHTML = `
-                        <div class="news-loading">
-                            <div class="spinner"></div>
-                            <span>Загрузка новостей...</span>
-                        </div>
-                    `;
-            }
-
-            // Simple escape to prevent XSS
-            function escapeHtml(text) {
-                const div = document.createElement('div');
-                div.textContent = text;
-                return div.innerHTML;
-            }
-
+    
+            // ----- Загрузка новостей из news.json -----
             async function loadNews() {
                 renderLoading();
                 try {
-                    const data = await fetchNewsFromServer();
+                    // Добавляем параметр ?t=... чтобы избежать кеширования
+                    const url = 'news.json?_=' + Date.now();
+                    const response = await fetch(url);
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const data = await response.json();
+                    // Проверяем, что это массив
+                    if (!Array.isArray(data)) throw new Error('Неверный формат данных');
                     renderNews(data);
                 } catch (err) {
                     renderError(err.message || 'Не удалось загрузить новости');
                 }
             }
-
-            // ----- Handle image load errors gracefully (already handled inline with onerror) -----
-            // but we also want to show a fallback if images don't load.
-
-            // ----- Init -----
+    
+            function renderNews(newsArray) {
+                if (!newsArray || newsArray.length === 0) {
+                    newsContainer.innerHTML = `
+                        <div style="padding:16px;text-align:center;color:var(--text-muted);font-size:0.85rem;">
+                            📭 Новостей пока нет
+                        </div>
+                    `;
+                    return;
+                }
+    
+                let html = '<div class="news-list">';
+                newsArray.forEach(item => {
+                    html += `
+                        <div class="news-item">
+                            <div class="news-title">${escapeHtml(item.title)}</div>
+                            <div class="news-meta">
+                                <span class="news-date">📅 ${escapeHtml(item.date)}</span>
+                                <span class="news-source">📌 ${escapeHtml(item.source)}</span>
+                            </div>
+                        </div>
+                    `;
+                });
+                html += '</div>';
+                newsContainer.innerHTML = html;
+            }
+    
+            function renderError(message) {
+                newsContainer.innerHTML = `
+                    <div class="news-error">
+                        ⚠️ ${escapeHtml(message)}
+                        <br>
+                        <button class="news-retry-btn" id="news-retry">🔄 Попробовать снова</button>
+                    </div>
+                `;
+                const retryBtn = document.getElementById('news-retry');
+                if (retryBtn) {
+                    retryBtn.addEventListener('click', loadNews);
+                }
+            }
+    
+            function renderLoading() {
+                newsContainer.innerHTML = `
+                    <div class="news-loading">
+                        <div class="spinner"></div>
+                        <span>Загрузка новостей...</span>
+                    </div>
+                `;
+            }
+    
+            function escapeHtml(text) {
+                const div = document.createElement('div');
+                div.textContent = text;
+                return div.innerHTML;
+            }
+    
+            // ----- Инициализация -----
             loadNews();
-
-            // Expose switchTab for debugging if needed
-            window.__switchTab = switchTab;
-
-            // ----- Handle visibility change to refresh news when user comes back (optional) -----
+    
+            // ----- Обновление новостей при возврате на вкладку (опционально) -----
             document.addEventListener('visibilitychange', function() {
                 if (!document.hidden) {
-                    // optionally refresh news if tab is home and visible
                     const homeActive = document.getElementById('home').classList.contains('active');
                     if (homeActive) {
-                        // refresh only if older than 2 minutes? we'll keep it simple - just reload
-                        // but we don't want to spam, so we check if we have news already
+                        // Обновляем только если нет новостей или по желанию можно всегда обновлять
                         const hasNews = newsContainer.querySelector('.news-item');
                         if (!hasNews) {
                             loadNews();
@@ -1251,13 +1199,10 @@
                     }
                 }
             });
-
-            console.log('🏝️ Нартиран — приложение загружено!');
-            console.log('📌 Для замены изображений положите файлы:');
-            console.log('   images/flag.png');
-            console.log('   images/coat_of_arms.png');
-            console.log('   images/map.png');
-
+    
+            // Выставляем функцию в глобальный объект для отладки
+            window.__loadNews = loadNews;
+    
         })();
     </script>
 
